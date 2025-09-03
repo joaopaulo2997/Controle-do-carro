@@ -193,6 +193,14 @@
             background: linear-gradient(135deg, #c0392b, #a93226);
         }
 
+        .btn.success {
+            background: linear-gradient(135deg, #27ae60, #229954);
+        }
+
+        .btn.success:hover {
+            background: linear-gradient(135deg, #229954, #1e8449);
+        }
+
         .summary {
             background: linear-gradient(135deg, #2c3e50, #34495e);
             color: white;
@@ -339,6 +347,35 @@
             100% { transform: scale(1); }
         }
 
+        .backup-controls {
+            background: rgba(255,255,255,0.1);
+            backdrop-filter: blur(10px);
+            padding: 20px;
+            border-radius: 15px;
+            margin: 20px 0;
+            border: 1px solid rgba(255,255,255,0.2);
+        }
+
+        .backup-controls h3 {
+            color: white;
+            margin-bottom: 15px;
+        }
+
+        .save-status {
+            background: #27ae60;
+            color: white;
+            padding: 10px 15px;
+            border-radius: 5px;
+            margin: 10px 0;
+            text-align: center;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+        .save-status.show {
+            opacity: 1;
+        }
+
         @media (max-width: 768px) {
             .tabs {
                 flex-direction: column;
@@ -367,6 +404,7 @@
         <div class="header">
             <h1>🚗 CONTROLE COMPLETO DO CARRO</h1>
             <p>Gerencie quilometragem, combustível e manutenção do seu veículo</p>
+            <div class="save-status" id="save-status">✅ Dados salvos automaticamente!</div>
         </div>
 
         <div class="tabs">
@@ -397,6 +435,14 @@
                     </div>
                 </div>
                 <button class="btn" onclick="saveCarInfo()">Salvar Informações</button>
+            </div>
+
+            <div class="backup-controls">
+                <h3>💾 Controle de Dados</h3>
+                <button class="btn success" onclick="exportData()">📤 Exportar Dados</button>
+                <button class="btn" onclick="document.getElementById('import-file').click()">📥 Importar Dados</button>
+                <button class="btn danger" onclick="clearAllData()">🗑️ Limpar Todos os Dados</button>
+                <input type="file" id="import-file" style="display: none;" accept=".json" onchange="importData(event)">
             </div>
 
             <div class="summary">
@@ -703,7 +749,7 @@
     </div>
 
     <script>
-        // Dados armazenados em memória
+        // Dados armazenados permanentemente no localStorage
         let data = {
             car: {
                 model: '',
@@ -715,8 +761,126 @@
             manutencao: []
         };
 
+        // Carregar dados do localStorage ao iniciar
+        function loadData() {
+            try {
+                const savedData = localStorage.getItem('controle-carro-data');
+                if (savedData) {
+                    data = JSON.parse(savedData);
+                    loadCarInfo();
+                    updateAllTables();
+                    updateAllSummaries();
+                    updateDashboard();
+                }
+            } catch (error) {
+                console.error('Erro ao carregar dados:', error);
+            }
+        }
+
+        // Salvar dados no localStorage
+        function saveData() {
+            try {
+                localStorage.setItem('controle-carro-data', JSON.stringify(data));
+                showSaveStatus();
+            } catch (error) {
+                console.error('Erro ao salvar dados:', error);
+                alert('Erro ao salvar dados. Verifique se há espaço disponível no navegador.');
+            }
+        }
+
+        // Mostrar status de salvamento
+        function showSaveStatus() {
+            const status = document.getElementById('save-status');
+            status.classList.add('show');
+            setTimeout(() => {
+                status.classList.remove('show');
+            }, 2000);
+        }
+
+        // Carregar informações do carro nos campos
+        function loadCarInfo() {
+            document.getElementById('car-model').value = data.car.model || '';
+            document.getElementById('car-plate').value = data.car.plate || '';
+            document.getElementById('car-current-km').value = data.car.currentKm || 0;
+        }
+
+        // Exportar dados
+        function exportData() {
+            try {
+                const dataStr = JSON.stringify(data, null, 2);
+                const dataBlob = new Blob([dataStr], {type: 'application/json'});
+                
+                const link = document.createElement('a');
+                link.href = URL.createObjectURL(dataBlob);
+                link.download = `controle-carro-backup-${new Date().toISOString().split('T')[0]}.json`;
+                link.click();
+                
+                alert('Dados exportados com sucesso!');
+            } catch (error) {
+                alert('Erro ao exportar dados: ' + error.message);
+            }
+        }
+
+        // Importar dados
+        function importData(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const importedData = JSON.parse(e.target.result);
+                    
+                    if (confirm('Isso substituirá todos os dados atuais. Deseja continuar?')) {
+                        data = importedData;
+                        saveData();
+                        loadCarInfo();
+                        updateAllTables();
+                        updateAllSummaries();
+                        updateDashboard();
+                        alert('Dados importados com sucesso!');
+                    }
+                } catch (error) {
+                    alert('Erro ao importar dados: Arquivo inválido');
+                }
+            };
+            reader.readAsText(file);
+            
+            // Limpar o input
+            event.target.value = '';
+        }
+
+        // Limpar todos os dados
+        function clearAllData() {
+            if (confirm('⚠️ ATENÇÃO: Isso apagará TODOS os seus dados permanentemente!\n\nTem certeza que deseja continuar?')) {
+                if (confirm('Esta é sua última chance! Os dados serão perdidos para sempre.')) {
+                    localStorage.removeItem('controle-carro-data');
+                    data = {
+                        car: { model: '', plate: '', currentKm: 0 },
+                        quilometragem: [],
+                        abastecimento: [],
+                        manutencao: []
+                    };
+                    
+                    // Limpar formulários
+                    document.getElementById('car-model').value = '';
+                    document.getElementById('car-plate').value = '';
+                    document.getElementById('car-current-km').value = '';
+                    
+                    updateAllTables();
+                    updateAllSummaries();
+                    updateDashboard();
+                    
+                    alert('Todos os dados foram removidos.');
+                }
+            }
+        }
+
         // Controle de tabs
         document.addEventListener('DOMContentLoaded', function() {
+            // Carregar dados salvos
+            loadData();
+            
             const tabs = document.querySelectorAll('.tab');
             const contents = document.querySelectorAll('.tab-content');
 
@@ -737,8 +901,6 @@
             document.querySelectorAll('input[type="date"]').forEach(input => {
                 if (!input.value) input.value = today;
             });
-
-            updateAllSummaries();
         });
 
         // Funções de formatação
@@ -759,6 +921,7 @@
             data.car.plate = document.getElementById('car-plate').value;
             data.car.currentKm = parseFloat(document.getElementById('car-current-km').value) || 0;
             
+            saveData();
             updateDashboard();
             alert('Informações do veículo salvas com sucesso!');
         }
@@ -787,6 +950,7 @@
                 observacoes: obs
             });
 
+            saveData();
             updateKmTable();
             updateKmSummary();
             updateDashboard();
@@ -802,7 +966,14 @@
                 return;
             }
 
-            data.quilometragem.forEach((item, index) => {
+            // Ordenar por data (mais recente primeiro)
+            const sortedData = [...data.quilometragem].sort((a, b) => new Date(b.data) - new Date(a.data));
+
+            sortedData.forEach((item, index) => {
+                const originalIndex = data.quilometragem.findIndex(original => 
+                    original.data === item.data && original.inicial === item.inicial && original.final === item.final
+                );
+                
                 const row = tbody.insertRow();
                 row.innerHTML = `
                     <td>${new Date(item.data).toLocaleDateString('pt-BR')}</td>
@@ -811,7 +982,7 @@
                     <td><strong>${formatNumber(item.rodado, ' km')}</strong></td>
                     <td>${item.destino}</td>
                     <td>${item.observacoes}</td>
-                    <td><button class="btn danger" onclick="removeItem('quilometragem', ${index})">Remover</button></td>
+                    <td><button class="btn danger" onclick="removeItem('quilometragem', ${originalIndex})">Remover</button></td>
                 `;
             });
         }
@@ -854,7 +1025,8 @@
             
             // Calcular consumo baseado no último abastecimento
             if (data.abastecimento.length > 0) {
-                const ultimoAbast = data.abastecimento[data.abastecimento.length - 1];
+                const sortedAbast = [...data.abastecimento].sort((a, b) => new Date(b.data) - new Date(a.data));
+                const ultimoAbast = sortedAbast[0];
                 const kmRodados = km - ultimoAbast.km;
                 if (kmRodados > 0) {
                     consumo = kmRodados / litros;
@@ -872,6 +1044,7 @@
                 posto: posto
             });
 
+            saveData();
             updateAbastTable();
             updateAbastSummary();
             updateDashboard();
@@ -887,7 +1060,14 @@
                 return;
             }
 
-            data.abastecimento.forEach((item, index) => {
+            // Ordenar por data (mais recente primeiro)
+            const sortedData = [...data.abastecimento].sort((a, b) => new Date(b.data) - new Date(a.data));
+
+            sortedData.forEach((item) => {
+                const originalIndex = data.abastecimento.findIndex(original => 
+                    original.data === item.data && original.km === item.km && original.valor === item.valor
+                );
+                
                 const row = tbody.insertRow();
                 row.innerHTML = `
                     <td>${new Date(item.data).toLocaleDateString('pt-BR')}</td>
@@ -898,7 +1078,7 @@
                     <td>${item.consumo > 0 ? formatNumber(item.consumo.toFixed(2), ' km/L') : '-'}</td>
                     <td>${item.tipo}</td>
                     <td>${item.posto}</td>
-                    <td><button class="btn danger" onclick="removeItem('abastecimento', ${index})">Remover</button></td>
+                    <td><button class="btn danger" onclick="removeItem('abastecimento', ${originalIndex})">Remover</button></td>
                 `;
             });
         }
@@ -952,6 +1132,7 @@
                 status: proxima > data.car.currentKm ? 'ok' : 'vencida'
             });
 
+            saveData();
             updateManutencaoTable();
             updateManutencaoSummary();
             updateMaintenanceAlerts();
@@ -968,20 +1149,29 @@
                 return;
             }
 
-            data.manutencao.forEach((item, index) => {
-                const row = tbody.insertRow();
+            // Ordenar por data (mais recente primeiro)
+            const sortedData = [...data.manutencao].sort((a, b) => new Date(b.data) - new Date(a.data));
+
+            sortedData.forEach((item) => {
+                const originalIndex = data.manutencao.findIndex(original => 
+                    original.data === item.data && original.km === item.km && original.tipo === item.tipo
+                );
+                
                 const kmRestante = item.proximaKm - data.car.currentKm;
                 let statusClass = 'status-ok';
                 let statusText = 'OK';
                 
-                if (kmRestante <= 0) {
-                    statusClass = 'status-urgent';
-                    statusText = 'VENCIDA';
-                } else if (kmRestante <= 1000) {
-                    statusClass = 'status-alert';
-                    statusText = 'PRÓXIMA';
+                if (item.proximaKm > 0) {
+                    if (kmRestante <= 0) {
+                        statusClass = 'status-urgent';
+                        statusText = 'VENCIDA';
+                    } else if (kmRestante <= 1000) {
+                        statusClass = 'status-alert';
+                        statusText = 'PRÓXIMA';
+                    }
                 }
 
+                const row = tbody.insertRow();
                 row.innerHTML = `
                     <td>${new Date(item.data).toLocaleDateString('pt-BR')}</td>
                     <td>${formatNumber(item.km, ' km')}</td>
@@ -990,7 +1180,7 @@
                     <td><strong>${formatCurrency(item.valor)}</strong></td>
                     <td>${item.proximaKm > 0 ? formatNumber(item.proximaKm, ' km') : '-'}</td>
                     <td><span class="${statusClass}">${statusText}</span></td>
-                    <td><button class="btn danger" onclick="removeItem('manutencao', ${index})">Remover</button></td>
+                    <td><button class="btn danger" onclick="removeItem('manutencao', ${originalIndex})">Remover</button></td>
                 `;
             });
         }
@@ -1110,7 +1300,7 @@
         function removeItem(type, index) {
             if (confirm('Tem certeza que deseja remover este item?')) {
                 data[type].splice(index, 1);
-                
+                saveData();
                 updateAllTables();
                 updateAllSummaries();
                 updateDashboard();
